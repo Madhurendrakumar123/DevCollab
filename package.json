@@ -1,0 +1,19 @@
+{
+  "name": "devcollab",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Developer-focused collaboration and project management platform with GitHub integration",
+  "scripts": {
+    "server:dev": "npm --prefix server run dev",
+    "server:test": "npm --prefix server test",
+    "db:migrate": "npm --prefix server run db:migrate",
+    "db:seed": "npm --prefix server run db:seed",
+    "docker:up": "docker compose up --build",
+    "client:dev": "npm --prefix client run dev",
+    "client:build": "npm --prefix client run build",
+    "client:test": "npm --prefix client test",
+    "client:test:e2e": "npm --prefix client run test:e2e",
+    "client:lock": "npm --prefix client install --package-lock-only --no-audit --no-fund",
+    "install:all": "npm --prefix server install && npm --prefix client install"
+  }
+}

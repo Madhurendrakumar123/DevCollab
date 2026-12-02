@@ -1,0 +1,445 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum IssueStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+}
+
+enum IssuePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum WebhookDeliveryStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  RETRY
+  FAILED
+  IGNORED
+}
+
+enum PullRequestState {
+  OPEN
+  CLOSED
+  MERGED
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String
+  passwordHash  String
+  emailVerified Boolean  @default(false)
+  avatarUrl     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions            Session[]
+  memberships         Membership[]
+  assignedIssues      Issue[]              @relation("IssueAssignee")
+  reportedIssues      Issue[]              @relation("IssueReporter")
+  comments            Comment[]
+  notifications       Notification[]
+  notificationPreferences NotificationPreference[]
+  activities          Activity[]
+  tokens              AuthToken[]
+  githubInstallations GithubInstallation[]
+}
+
+// Refresh sessions: only a hash of the refresh token is stored.
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Email verification and password reset tokens (hashed).
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String // EMAIL_VERIFY | PASSWORD_RESET
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships         Membership[]
+  invitations         Invitation[]
+  projects            Project[]
+  issues              Issue[]
+  labels              Label[]
+  repositories        Repository[]
+  activities          Activity[]
+  notifications       Notification[]
+  githubInstallations GithubInstallation[]
+}
+
+model Membership {
+  id             String   @id @default(cuid())
+  userId         String
+  organizationId String
+  role           Role     @default(MEMBER)
+  createdAt      DateTime @default(now())
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projectMembers ProjectMember[]
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model Invitation {
+  id             String           @id @default(cuid())
+  organizationId String
+  email          String
+  role           Role             @default(MEMBER)
+  tokenHash      String           @unique
+  status         InvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+}
+
+model Project {
+  id             String        @id @default(cuid())
+  organizationId String
+  name           String
+  key            String // short prefix, e.g. "DEV" -> DEV-12
+  description    String?
+  status         ProjectStatus @default(ACTIVE)
+  deadline       DateTime?
+  issueCounter   Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members      ProjectMember[]
+  issues       Issue[]
+  repositories Repository[]
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+}
+
+model ProjectMember {
+  id           String @id @default(cuid())
+  projectId    String
+  membershipId String
+
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, membershipId])
+  @@index([membershipId])
+}
+
+model Issue {
+  id             String        @id @default(cuid())
+  organizationId String // denormalised for tenant-scoped queries
+  projectId      String
+  number         Int
+  title          String
+  description    String?
+  status         IssueStatus   @default(TODO)
+  priority       IssuePriority @default(MEDIUM)
+  position       Float         @default(0) // ordering within a kanban column
+  dueDate        DateTime?
+  assigneeId     String?
+  reporterId     String
+  branchName     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  completedAt    DateTime?
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignee     User?         @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reporter     User          @relation("IssueReporter", fields: [reporterId], references: [id])
+  comments     Comment[]
+  labels       IssueLabel[]
+  pullRequests PullRequest[]
+  commits      Commit[]
+
+  @@unique([projectId, number])
+  @@index([organizationId, status])
+  @@index([assigneeId])
+  @@index([reporterId])
+}
+
+model Label {
+  id             String @id @default(cuid())
+  organizationId String
+  name           String
+  color          String @default("#6366f1")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  issues       IssueLabel[]
+
+  @@unique([organizationId, name])
+}
+
+model IssueLabel {
+  issueId String
+  labelId String
+
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([issueId, labelId])
+  @@index([labelId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  issueId   String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  issue  Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id])
+
+  @@index([issueId])
+  @@index([authorId])
+}
+
+model Repository {
+  id             String   @id @default(cuid())
+  organizationId String
+  projectId      String?
+  githubId       BigInt
+  fullName       String // owner/repo
+  installationId BigInt?
+  isPrivate      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  installation GithubInstallation? @relation(fields: [installationId], references: [installationId], onDelete: Cascade)
+  pullRequests PullRequest[]
+  commits      Commit[]
+
+  @@unique([organizationId, githubId])
+  @@index([installationId])
+  @@index([projectId])
+}
+
+// One GitHub App installation belongs to exactly ONE organization (unique installationId).
+// This is the tenant boundary for every webhook: installation id -> organization.
+model GithubInstallation {
+  id             String   @id @default(cuid())
+  organizationId String
+  installationId BigInt   @unique
+  accountLogin   String
+  accountType    String // User | Organization
+  installedById  String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  installedBy  User?        @relation(fields: [installedById], references: [id], onDelete: SetNull)
+  repositories Repository[]
+
+  @@index([organizationId])
+  @@index([installedById])
+}
+
+model PullRequest {
+  id              String           @id @default(cuid())
+  repositoryId    String
+  issueId         String?
+  number          Int
+  title           String
+  state           PullRequestState @default(OPEN)
+  branchName      String?
+  url             String
+  isDraft         Boolean          @default(false)
+  authorLogin     String?
+  mergedAt        DateTime?
+  githubUpdatedAt DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  issue      Issue?     @relation(fields: [issueId], references: [id], onDelete: SetNull)
+
+  @@unique([repositoryId, number])
+  @@index([issueId])
+}
+
+model Notification {
+  id             String    @id @default(cuid())
+  userId         String
+  organizationId String? // tenant of the event; lets listing hide notifications of orgs the user has left
+  type           String
+  payload        Json
+  // Identity of the originating event, e.g. "MENTION:<commentId>". Unique per user, so a retried or repeated
+  // event can never create a second notification. NULL (legacy rows / callers without a key) never collides.
+  dedupeKey      String?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+// Per-user, per-notification-type channel switches. Missing rows fall back to the defaults in
+// modules/notifications/notification.types.js, so no backfill is needed.
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  inApp     Boolean  @default(true)
+  email     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+}
+
+model Activity {
+  id             String   @id @default(cuid())
+  organizationId String
+  actorId        String?
+  entityType     String // ISSUE | PROJECT | ...
+  entityId       String
+  action         String // CREATED | UPDATED | ASSIGNED | COMPLETED | ...
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([entityType, entityId])
+  @@index([actorId])
+}
+
+// Transactional outbox for reliable event delivery (see jobs/outbox.worker.js).
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now())
+  lockedAt    DateTime?
+  lockedBy    String?
+  lastError   String?
+  failedAt    DateTime?
+
+  @@index([processedAt, createdAt])
+  @@index([processedAt, failedAt, availableAt])
+}
+
+// One row per X-GitHub-Delivery. UNIQUE(deliveryId) is the idempotency key.
+model WebhookDelivery {
+  id             String                @id @default(cuid())
+  deliveryId     String                @unique
+  event          String
+  action         String?
+  installationId BigInt?
+  payload        Json
+  payloadHash    String
+  status         WebhookDeliveryStatus @default(RECEIVED)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime              @default(now())
+  lockedAt       DateTime?
+  lockedBy       String?
+  lastError      String?
+  result         Json?
+  receivedAt     DateTime              @default(now())
+  processedAt    DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([status, receivedAt])
+  @@index([installationId])
+}
+
+// Commits delivered by push events. UNIQUE(repositoryId, sha) makes ingestion idempotent.
+model Commit {
+  id           String   @id @default(cuid())
+  repositoryId String
+  issueId      String?
+  sha          String
+  message      String
+  authorLogin  String?
+  authorName   String?
+  committedAt  DateTime
+  url          String
+  branchName   String?
+  createdAt    DateTime @default(now())
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  issue      Issue?     @relation(fields: [issueId], references: [id], onDelete: SetNull)
+
+  @@unique([repositoryId, sha])
+  @@index([issueId])
+  @@index([repositoryId, committedAt])
+}

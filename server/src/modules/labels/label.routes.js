@@ -1,0 +1,12 @@
+const router = require('express').Router({ mergeParams: true });
+const c = require('./label.controller');
+const v = require('./label.validation');
+const validate = require('../../middleware/validateRequest');
+const authorizeOrg = require('../../middleware/authorizeOrganization');
+const { MIN_ROLE } = require('../../policies/label.policy');
+router.get('/', authorizeOrg(MIN_ROLE.view), validate(v.list), c.list);
+router.post('/', authorizeOrg(MIN_ROLE.create), validate(v.create), c.create);
+router.get('/:labelId', authorizeOrg(MIN_ROLE.view), validate(v.labelParams), c.get);
+router.patch('/:labelId', authorizeOrg(MIN_ROLE.update), validate(v.labelParams), validate(v.update), c.update);
+router.delete('/:labelId', authorizeOrg(MIN_ROLE.delete), validate(v.labelParams), c.remove);
+module.exports = router;

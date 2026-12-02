@@ -1,0 +1,10 @@
+const router = require('express').Router({ mergeParams: true });
+const c = require('./comment.controller');
+const v = require('./comment.validation');
+const validate = require('../../middleware/validateRequest');
+const authorizeOrg = require('../../middleware/authorizeOrganization');
+router.get('/', authorizeOrg('VIEWER'), validate(v.list), c.list);
+router.post('/', authorizeOrg('MEMBER'), validate({ body: c.schema }), c.create);
+router.patch('/:commentId', authorizeOrg('MEMBER'), validate({ body: c.schema }), c.update);
+router.delete('/:commentId', authorizeOrg('MEMBER'), c.remove);
+module.exports = router;

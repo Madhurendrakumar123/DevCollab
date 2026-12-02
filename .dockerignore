@@ -1,0 +1,10 @@
+# Keep host artifacts out of the build context (the images run their own `npm ci`).
+**/node_modules
+**/dist
+**/.env
+**/.env.local
+.git
+.github
+client/test-results
+client/playwright-report
+*.log
