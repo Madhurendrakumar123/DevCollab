@@ -14,14 +14,24 @@ jobs:
     env:
       DATABASE_URL: postgresql://devcollab:devcollab@localhost:5432/devcollab?schema=public
       JWT_ACCESS_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
+      # tests/integration/webhook.pipeline.test.js talks to the real Postgres service above (advisory locks, claims under
+      # true concurrency). Without this variable it is registered as SKIPPED, which used to happen silently in CI.
+      PART8_DB_TESTS: "1"
     defaults: { run: { working-directory: server } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm, cache-dependency-path: server/package-lock.json }
       - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma validate
       - run: npx prisma migrate deploy
-      - run: npm test
+      - name: Server tests
+        run: npm test -- --ci --json --outputFile=jest-results.json
+      # Always runs: prints executed / passed / failed / SKIPPED counts and fails if any test was skipped.
+      - name: Test summary (executed vs skipped)
+        if: always()
+        run: node ../.github/scripts/test-summary.js jest-results.json
 
   client:
     runs-on: ubuntu-latest

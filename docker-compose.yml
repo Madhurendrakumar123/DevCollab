@@ -1,3 +1,5 @@
+# LOCAL / DEMO STACK ONLY. It runs the API with NODE_ENV=development, uses well-known database credentials and a
+# placeholder JWT secret, and serves plain HTTP. Do not deploy it as is: see docs/deployment.md ("Production requirements").
 services:
   postgres:
     image: postgres:16-alpine
@@ -6,7 +8,7 @@ services:
       POSTGRES_PASSWORD: devcollab
       POSTGRES_DB: devcollab
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432" # loopback only: the credentials above are public knowledge
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +20,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379" # loopback only: this Redis has no password
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -32,6 +34,11 @@ services:
     env_file:
       - server/.env.example
     environment:
+      # Explicit on purpose. Without this line NODE_ENV=development comes from server/.env.example (env_file overrides the
+      # Dockerfile's ENV NODE_ENV=production), which looked like a production container but behaved like a dev one:
+      # non-Secure cookies, no GitHub-installation ownership requirement. It stays "development" so the stack works over
+      # plain http://localhost; a real deployment must provide its own environment (NODE_ENV=production, real secrets).
+      NODE_ENV: development
       DATABASE_URL: postgresql://devcollab:devcollab@postgres:5432/devcollab?schema=public
       REDIS_URL: redis://redis:6379
     ports:

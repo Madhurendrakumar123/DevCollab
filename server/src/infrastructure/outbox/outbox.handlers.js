@@ -14,6 +14,12 @@ module.exports = {
       if (!p || typeof p.orgId !== 'string' || typeof p.event !== 'string') throw new PermanentOutboxError('malformed realtime.org payload');
       return realtime.publishToOrg(p.orgId, p.event, p.payload, { eventId });
     },
+    // Written in the same transaction as a membership removal: drops that user's sockets out of the org room on every
+    // API instance. Idempotent (leaving a room twice is a no-op), so at-least-once delivery is safe.
+    'realtime.revoke': (p, { eventId }) => {
+      if (!p || typeof p.orgId !== 'string' || !p.orgId || (p.userId != null && typeof p.userId !== 'string')) throw new PermanentOutboxError('malformed realtime.revoke payload');
+      return realtime.publishRevocation(p.orgId, p.userId ?? null, { eventId });
+    },
     // Written by comments/comment.service.js (Part 6) in the same transaction as the comment:
     // { organizationId, issueId, comment } -> the same { issueId, comment } body the old direct emit sent to the org room.
     'comment:created': (p, { eventId }) => {

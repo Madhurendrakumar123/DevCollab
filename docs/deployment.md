@@ -8,7 +8,7 @@ cross-origin deployment needs `VITE_API_URL`, `VITE_SOCKET_URL`, a matching `CLI
 ## Production requirements
 - **HTTPS.** With `NODE_ENV=production` the refresh cookie is `Secure`; over plain HTTP the browser drops it and users are signed
   out on every reload. Terminate TLS in front of nginx/the API (the API already sets `trust proxy`).
-- **Real secrets.** `JWT_ACCESS_SECRET` (>= 16 chars; the server refuses to start in production with the dev default).
+- **Real secrets.** `JWT_ACCESS_SECRET` (the schema accepts >= 16 chars, but in production `auth.config.js` requires >= 32 and rejects the `change-me` / `dev-only` placeholders, so the server refuses to start with the values from `.env.example`).
 - **Redis.** Required for queues (email, GitHub webhooks, notifications) and the analytics cache. Without it the API falls back to inline processing and no cache.
 - **A committed Prisma migration** (below).
 - **An email provider.** See limitations.
@@ -57,19 +57,14 @@ migration with `cd server && npx prisma migrate dev --name <change>` and commit 
 `ALLOW_DB_PUSH` is not `true`, the container exits with an explanatory error instead of starting against an empty database.
 
 ## Client lockfile
-`client/package-lock.json` does not exist in the repository and could not be generated offline. Create and commit it once:
-
-    npm run client:lock          # = npm --prefix client install --package-lock-only
-    git add client/package-lock.json
-
-CI (`npm ci`) fails with an explicit message until it is committed; the client Docker build falls back to `npm install` with a warning.
+`client/package-lock.json` is committed and used by `npm ci` (CI and `docker/Dockerfile.client`). Regenerate it with `npm run client:lock` after changing client dependencies.
 
 ## Known limitations
 **Backend features the UI cannot show (documented, not faked)**
-- **Commits:** there is no commit model, webhook handling or API (only branch-creation `push` events are handled, and they record just the branch name), so the UI shows linked pull requests, branch names and development progress but no commit list.
+- **Commits:** `push` events are stored (`Commit` model) and linked to issues, and show up as `COMMITS_PUSHED` activity, but there is no commit list in the UI or a commit API.
 - **Notifications are per user, not per organization, and the payload has no `organizationId`.** The bell links to the issue in the organization you are currently viewing; a notification from another organization may open "not found". The UI already uses `payload.organizationId` when the API starts sending it.
 - **Notifications are polled** every 30 s (plus refetch on socket events); the API does not push them.
-- **Edited comments do not notify new mentions** (only creation parses `@[userId]`).
+- **Edited comments notify newly added mentions** (creation and edit both parse `@[userId]`; users mentioned before are not notified again).
 - **Email is not delivered.** The worker prints invitation / verification / reset emails to the API console (`[email] ...`). Invitees cannot accept until you wire an SMTP/transactional provider into `server/src/jobs/email.worker.js`, or copy the link from the logs. The invitation API does not return the link, so the UI cannot offer "copy link".
 - **No manual PR link/unlink** and no CI/review status from GitHub.
 - **Analytics** are a snapshot (totals, workload, per-project progress); there is no time-series history endpoint, so no trend charts.
@@ -78,3 +73,11 @@ CI (`npm ci`) fails with an explicit message until it is committed; the client D
 **Frontend**
 - The role-based hiding in the UI is a convenience; the API is the authority on every request.
 - Specs were written against the seeded data (`owner@devcollab.dev`, `dev@devcollab.dev`, project `DEV`, 4 issues). Changing the seed requires updating `tests/e2e`.
+
+## Docker Compose is a local stack
+`docker-compose.yml` runs the API with `NODE_ENV=development` (set explicitly), default `devcollab/devcollab` database credentials, a placeholder JWT secret and plain HTTP. PostgreSQL and Redis are published on `127.0.0.1` only. It is not a production deployment: provide your own environment (`NODE_ENV=production`, real secrets, HTTPS, no published database ports).
+
+## Realtime access revocation
+Removing a member (or a member leaving) writes a `realtime.revoke` outbox row in the same transaction. The outbox worker publishes it (Redis channel when configured, otherwise the local Socket.IO server) and every API instance removes that user's sockets from the organization's room only. Delivery is at-least-once and idempotent, with up to about one outbox polling interval of delay (and longer while Redis is down).
+
+Redis Pub/Sub itself is at-most-once: an instance whose subscription was down when the message was published never sees it, although the publish succeeded. As a safety net every instance reconciles **its own** sockets against the `Membership` table (`reconcileRooms` in `sockets/socket.js`): on every subscriber (re)connect and every `REALTIME_RECONCILE_INTERVAL_MS` (default 60000, `0` disables the timer). Sockets whose user has no membership are removed from that organization's room; a database error evicts nobody and is retried on the next run. Worst case a missed revocation therefore lasts until the next reconnect or timer tick. This is exercised by unit tests with simulated components only, not against a real Redis outage. Open sockets are otherwise authenticated only at handshake time; an access token that expires does not close an existing socket.

@@ -119,7 +119,11 @@ module.exports = {
       if (existing && existing.organizationId !== st.orgId) return back('already_connected'); // one installation = one organization
       info = await gh.getInstallation(rawId);
       if (app.isSuspended(info)) return back('suspended');
-      await repo.upsertInstallation({ organizationId: st.orgId, installationId, accountLogin: info.account.login, accountType: info.account.type, installedById: st.userId });
+      const row = await repo.upsertInstallation({ organizationId: st.orgId, installationId, accountLogin: info.account.login, accountType: info.account.type, installedById: st.userId });
+      // Race: another organization completed its callback for the SAME installation between the lookup above and this
+      // upsert. The upsert then only touched the existing row (it never changes organizationId), so do not report
+      // success or import that installation's repositories into this organization.
+      if (row?.organizationId && row.organizationId !== st.orgId) return back('already_connected');
     } catch (e) {
       logger.warn({ err: e.message, status: e.status, code: e.code }, 'github callback failed');
       return back(e.status === 403 ? 'unverified' : 'error');

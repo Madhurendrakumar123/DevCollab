@@ -5,7 +5,7 @@
 const RELATIONS = { membership: { user: 'user', organization: 'organization' }, invitation: { organization: 'organization' } };
 const UNIQUES = { user: [['email']], organization: [['slug']], membership: [['userId', 'organizationId']], invitation: [['tokenHash']] };
 const DEFAULTS = { membership: () => ({ role: 'MEMBER' }), invitation: () => ({ status: 'PENDING', role: 'MEMBER' }) };
-const MODELS = ['user', 'organization', 'membership', 'invitation', 'project', 'issue'];
+const MODELS = ['user', 'organization', 'membership', 'invitation', 'project', 'issue', 'outboxEvent'];
 
 let seq = 0;
 const state = { rows: {}, locks: new Map(), lockingEnabled: true, failNext: null, queryLog: [] };

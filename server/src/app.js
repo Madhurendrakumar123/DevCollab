@@ -1,7 +1,6 @@
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
-const env = require('./config/env');
 const cookieParser = require('cookie-parser');
 const corsOptions = require('./config/cors');
 const errorHandler = require('./middleware/errorHandler');
@@ -11,7 +10,7 @@ const notFound = require('./middleware/notFound');
 BigInt.prototype.toJSON = function () { return this.toString(); };
 
 const app = express();
-app.set('trust proxy', env.TRUST_PROXY);
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors(corsOptions));
 
