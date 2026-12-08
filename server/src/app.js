@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -10,7 +11,7 @@ const notFound = require('./middleware/notFound');
 BigInt.prototype.toJSON = function () { return this.toString(); };
 
 const app = express();
-app.set('trust proxy', 1);
+app.set('trust proxy', Number(process.env.TRUST_PROXY) || false);
 app.use(helmet());
 app.use(cors(corsOptions));
 
