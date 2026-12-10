@@ -141,7 +141,7 @@ describe('members', () => {
     mockRepo.findMembership.mockResolvedValue({ id: 'm1', userId: 'u2' });
     mockRepo.addMember.mockResolvedValue({ id: 'pm1' });
     await service.addMember(org, 'u1', active, 'm1');
-    expect(mockRepo.addMember).toHaveBeenCalledWith('p1', 'm1');
+    expect(mockRepo.addMember).toHaveBeenCalledWith('org1', 'p1', 'm1');
     mockRepo.addMember.mockRejectedValue({ code: 'P2002' });
     await expect(service.addMember(org, 'u1', active, 'm1')).rejects.toMatchObject({ status: 409 });
     mockRepo.findMembership.mockClear();

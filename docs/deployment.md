@@ -45,14 +45,13 @@ cross-origin deployment needs `VITE_API_URL`, `VITE_SOCKET_URL`, a matching `CLI
 `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_MEMBER_EMAIL`, `E2E_PASSWORD` (see setup guide).
 
 ## Database migrations
-`server/prisma/migrations/` contains the committed history (Part 1 v2 + Part 6):
+`server/prisma/migrations/` contains one committed baseline migration:
 
-1. `20261130000000_init`
-2. `20261130000100_tenant_integrity_and_indexes`
-3. `20261202000000_webhooks_commits_outbox_state` (webhook deliveries, commits, outbox retry state, `PullRequest.githubUpdatedAt`)
-4. `20261202000100_notifications_org_dedupe_preferences` (`Notification.organizationId` / `dedupeKey`, `NotificationPreference`)
+- `20261209180000_baseline` — creates the complete PostgreSQL schema, including tables, enums, indexes and foreign keys.
 
-The server image applies them automatically with `prisma migrate deploy`. When you change `schema.prisma`, create a new
+The previous incremental migrations are preserved in `server/prisma/migrations-archive-20261209/` for historical reference. They are not part of the active migration history.
+
+The server image applies it automatically with `prisma migrate deploy`. When you change `schema.prisma`, create a new
 migration with `cd server && npx prisma migrate dev --name <change>` and commit it. If the migrations folder were ever empty and
 `ALLOW_DB_PUSH` is not `true`, the container exits with an explanatory error instead of starting against an empty database.
 

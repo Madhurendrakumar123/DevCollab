@@ -11,3 +11,4 @@ coverage/
 .idea/
 
 jest-results.json
+server/src/generated/

@@ -8,3 +8,4 @@
 client/test-results
 client/playwright-report
 *.log
+**/src/generated

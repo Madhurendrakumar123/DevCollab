@@ -10,8 +10,9 @@ Node 20+, Docker (for Postgres and Redis).
 App on http://localhost:5173 (nginx proxies `/api` and `/socket.io`), API on http://localhost:4000, health at `/api/health`.
 Compose waits for Postgres/Redis to be healthy and the API to answer `/api/health` before starting the web container.
 
-> **Database schema:** the three committed migrations in `server/prisma/migrations/` are applied by the server container
-> with `prisma migrate deploy` on start-up (see [deployment.md](deployment.md#database-migrations)).
+> **Database schema:** the committed baseline migration in `server/prisma/migrations/` creates the complete schema
+> on a fresh database. The server container applies it with `prisma migrate deploy` on start-up
+> (see [deployment.md](deployment.md#database-migrations)).
 
 ## Run locally
     docker compose up postgres redis -d

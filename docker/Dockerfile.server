@@ -1,15 +1,23 @@
+
 FROM node:20-alpine
+
 WORKDIR /app
 
 COPY server/package*.json ./
-COPY server/prisma ./prisma
-# `--no-install` makes a missing prisma CLI fail the build instead of silently downloading an
-# unpinned (possibly incompatible) major version with npx.
-RUN npm ci --omit=dev && npx --no-install prisma generate
+RUN npm ci --omit=dev
 
+COPY server/prisma ./prisma
+COPY server/prisma.config.ts ./prisma.config.ts
 COPY server/src ./src
+
 COPY docker/server-entrypoint.sh /usr/local/bin/server-entrypoint.sh
 
+# Prisma generate needs DATABASE_URL to load prisma.config.ts.
+# This placeholder is only available during image build; no DB connection is made.
+RUN DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" npx --no-install prisma generate
+
 ENV NODE_ENV=production
+
 EXPOSE 4000
+
 CMD ["sh", "/usr/local/bin/server-entrypoint.sh"]
