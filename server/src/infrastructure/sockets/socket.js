@@ -15,7 +15,7 @@ let io = null;
 // Cost: one indexed query per organization that currently has local sockets (userIds batched in chunks).
 const RECONCILE_CHUNK = 500;
 let reconcileTimer = null; let reconciling = false; let rerunRequested = false;
-const reconcileIntervalMs = () => { const v = Number.parseInt(process.env.REALTIME_RECONCILE_INTERVAL_MS, 10); return Number.isNaN(v) ? 60000 : v; }; // 0 disables the timer
+const reconcileIntervalMs = () => env.REALTIME_RECONCILE_INTERVAL_MS;
 
 async function reconcileRooms() {
   const server = io;
