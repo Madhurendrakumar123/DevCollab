@@ -1,7 +1,12 @@
 jest.mock('../../src/infrastructure/database/prisma', () => require('../support/db'));
 jest.mock('../../src/modules/github/githubSync.service', () => ({ handleInstallationEvent: async () => ({ removed: true }), handleInstallationRepositories: async () => ({ added: 0 }) })); // owned by another part; stubbed at the boundary
 jest.mock('../../src/config/logger', () => ({ info() {}, warn() {}, error() {} }));
-jest.mock('../../src/config/env', () => ({ GITHUB_WEBHOOK_SECRET: 's3cret', NODE_ENV: 'test' }));
+jest.mock('../../src/config/env', () => ({
+  GITHUB_WEBHOOK_SECRET: 's3cret',
+  NODE_ENV: 'test',
+  REALTIME_CHANNEL: 'devcollab:realtime',
+  REALTIME_PUBLISH_TIMEOUT_MS: 5000,
+}));
 jest.mock('../../src/config/redis', () => ({ getRedis: () => require('../support/mocks').state.redis }));
 jest.mock('bullmq', () => ({ Queue: class { constructor(name) { return { add: (...a) => (require('../support/mocks').state.queues[name]?.add || (async () => ({})))(...a) }; } }, Worker: class { constructor(name, fn, opts) { this.name = name; this.fn = fn; this.opts = opts; this.listeners = {}; this.closed = false; require('../support/mocks').state.workers.push(this); } on(e, f) { this.listeners[e] = f; } async close() { this.closed = true; } } }));
 const { db } = require('../support/fixtures');

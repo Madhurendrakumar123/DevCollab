@@ -25,6 +25,8 @@ const schema = z.object({
   GITHUB_CLIENT_SECRET: z.string().optional(),
 
   REALTIME_RECONCILE_INTERVAL_MS: z.coerce.number().default(60000),
+  REALTIME_CHANNEL: z.string().default('devcollab:realtime'),
+  REALTIME_PUBLISH_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
 });
 
 const parsed = schema.safeParse(process.env);

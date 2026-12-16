@@ -6,11 +6,19 @@ jest.mock('socket.io', () => ({ Server: require('../support/fakeSocketIo').FakeS
 jest.mock('jsonwebtoken', () => ({ verify: (t) => { if (typeof t !== 'string' || !t.startsWith('tok:')) throw new Error('bad token'); return { sub: t.slice(4) }; } }));
 jest.mock('../../src/infrastructure/database/prisma', () => require('../helpers/fakePrisma').prisma);
 jest.mock('../../src/config/logger', () => ({ info() {}, warn() {}, error() {} }));
-jest.mock('../../src/config/env', () => ({ NODE_ENV: 'test', JWT_ACCESS_SECRET: 'x'.repeat(32), CLIENT_URL: 'http://localhost:5173' }));
+jest.mock('../../src/config/env', () => ({
+  NODE_ENV: 'test',
+  JWT_ACCESS_SECRET: 'x'.repeat(32),
+  CLIENT_URL: 'http://localhost:5173',
+  REALTIME_CHANNEL: 'devcollab:realtime',
+  REALTIME_PUBLISH_TIMEOUT_MS: 5000,
+  REALTIME_RECONCILE_INTERVAL_MS: 0,
+}));
 jest.mock('../../src/config/redis', () => ({ getRedis: () => require('../support/mocks').state.redis }));
 
 const fake = require('../helpers/fakePrisma');
 const mocks = require('../support/mocks');
+const env = require('../../src/config/env');
 const realtime = require('../../src/infrastructure/sockets/realtime');
 const { initSocket, emitToOrg, reconcileRooms } = require('../../src/infrastructure/sockets/socket');
 const membershipService = require('../../src/modules/memberships/membership.service');
@@ -27,7 +35,7 @@ const drainOutbox = async () => {
 };
 
 beforeEach(async () => {
-  process.env.REALTIME_RECONCILE_INTERVAL_MS = '0'; // tests drive reconciliation explicitly
+  env.REALTIME_RECONCILE_INTERVAL_MS = 0; // tests drive reconciliation explicitly
   fake.reset(); mocks.reset(); await realtime.close();
   io = initSocket({}); // FakeServer (socket.io is mocked); also registers it as the local realtime transport
   A = seed.org({ name: 'A' }); B = seed.org({ name: 'B' });
@@ -294,14 +302,14 @@ describe('missed revocation: subscriber outage and recovery', () => {
   });
 
   test('the periodic timer reconciles without any Redis message or reconnect', async () => {
-    process.env.REALTIME_RECONCILE_INTERVAL_MS = '20';
+    env.REALTIME_RECONCILE_INTERVAL_MS = 20;
     try {
       await realtime.close(); io = initSocket({});
       const s = await open(alice, A);
       state.rows.membership = state.rows.membership.filter((m) => m.id !== mAlice.id);
       await new Promise((r) => setTimeout(r, 120));
       expect(s.inRooms).toEqual([]);
-    } finally { process.env.REALTIME_RECONCILE_INTERVAL_MS = '0'; await realtime.close(); io = initSocket({}); }
+    } finally { env.REALTIME_RECONCILE_INTERVAL_MS = 0; await realtime.close(); io = initSocket({}); }
   });
 
   test('concurrent runs do not overlap', async () => {

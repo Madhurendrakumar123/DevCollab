@@ -11,9 +11,10 @@
 const { getRedis } = require('../../config/redis');
 const logger = require('../../config/logger');
 const EV = require('./socketEvents');
+const env = require('../../config/env');
 
-const channel = () => process.env.REALTIME_CHANNEL || 'devcollab:realtime';
-const timeoutMs = () => Number.parseInt(process.env.REALTIME_PUBLISH_TIMEOUT_MS, 10) || 5000;
+const channel = () => env.REALTIME_CHANNEL;
+const timeoutMs = () => env.REALTIME_PUBLISH_TIMEOUT_MS;
 const allowedEvents = () => new Set(Object.values(EV));
 
 let localIo = null;
